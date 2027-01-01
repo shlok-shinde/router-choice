@@ -216,9 +216,9 @@ export function TimelineScrubber({
         <div className="relative h-[36px] w-full overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
           <canvas ref={canvasRef} className="block h-full w-full" />
 
-          {/* Subtle progress highlight */}
+          {/* Subtle elapsed tint (single native thumb acts as the crisp playhead needle) */}
           <div
-            className="pointer-events-none absolute bottom-0 left-0 top-0 border-r-2 border-[#043D4C]/60 bg-[#043D4C]/5 dark:border-[#2DD4BF]/70 dark:bg-[#2DD4BF]/5"
+            className="pointer-events-none absolute bottom-0 left-0 top-0 bg-[#043D4C]/6 dark:bg-[#2DD4BF]/6"
             style={{ width: `${playheadPct}%` }}
           />
 

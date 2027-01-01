@@ -286,45 +286,49 @@ export function TripControls({
           </div>
         )}
 
-        {/* Slider with crisp single-color fill & threshold ticks at 30k / 40k */}
-        <div className="relative mt-1.5 px-0.5 pb-3 pt-0.5">
-          <div className="pointer-events-none absolute left-0 right-0 top-[7px] h-[5px] rounded-full bg-[var(--surface-subtle)] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#043D4C] dark:bg-[#2DD4BF]"
-              style={{ width: `${sliderPct}%` }}
+        {/* Slider with crisp single-color fill & threshold ticks strictly centered on track */}
+        <div className="mt-1.5 mb-2">
+          <div className="relative h-[20px] w-full flex items-center">
+            <div className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[5px] rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#043D4C] dark:bg-[#2DD4BF]"
+                style={{ width: `${sliderPct}%` }}
+              />
+            </div>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 h-[11px] w-px bg-[var(--border-strong)]"
+              style={{ left: `${mark30}%` }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 h-[11px] w-px bg-[var(--border-strong)]"
+              style={{ left: `${mark40}%` }}
+            />
+            <input
+              type="range"
+              min={0}
+              max={80000}
+              step={500}
+              value={loadWeightLb}
+              aria-label="Load weight in pounds"
+              onChange={(e) => onLoadWeightChange(Number(e.target.value))}
+              className="spotter-slider absolute inset-0 z-10 h-full w-full"
             />
           </div>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[5px] h-[9px] w-px bg-[var(--border-strong)]"
-            style={{ left: `${mark30}%` }}
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[5px] h-[9px] w-px bg-[var(--border-strong)]"
-            style={{ left: `${mark40}%` }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={80000}
-            step={500}
-            value={loadWeightLb}
-            aria-label="Load weight in pounds"
-            onChange={(e) => onLoadWeightChange(Number(e.target.value))}
-            className="spotter-slider relative z-10"
-          />
-          <div
-            className="pointer-events-none absolute top-[17px] -translate-x-1/2 font-mono-tabular text-[9px] font-medium text-[var(--text-muted)]"
-            style={{ left: `${mark30}%` }}
-          >
-            30k
-          </div>
-          <div
-            className="pointer-events-none absolute top-[17px] -translate-x-1/2 font-mono-tabular text-[9px] font-medium text-[var(--text-muted)]"
-            style={{ left: `${mark40}%` }}
-          >
-            40k
+          <div className="relative h-[11px] w-full">
+            <div
+              className="pointer-events-none absolute top-0 -translate-x-1/2 font-mono-tabular text-[9px] font-medium text-[var(--text-muted)] leading-none"
+              style={{ left: `${mark30}%` }}
+            >
+              30k
+            </div>
+            <div
+              className="pointer-events-none absolute top-0 -translate-x-1/2 font-mono-tabular text-[9px] font-medium text-[var(--text-muted)] leading-none"
+              style={{ left: `${mark40}%` }}
+            >
+              40k
+            </div>
           </div>
         </div>
 
