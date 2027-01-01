@@ -67,6 +67,38 @@ def _request_with_retry(fn: Callable[[], httpx.Response]) -> httpx.Response:
     raise last_exc
 
 
+def _disambiguate_route_labels(routes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ensure no two returned routes share the exact same display label."""
+    counts: dict[str, int] = {}
+    for r in routes:
+        counts[r["label"]] = counts.get(r["label"], 0) + 1
+    if all(v == 1 for v in counts.values()):
+        return routes
+
+    # Group duplicates and append geographic direction (North/Central/South or East/West)
+    for label, count in counts.items():
+        if count < 2:
+            continue
+        dups = [r for r in routes if r["label"] == label]
+        mids = [r["coords"][len(r["coords"]) // 2] for r in dups if r.get("coords")]
+        if len(mids) != len(dups):
+            for i, r in enumerate(dups):
+                r["label"] = f"{label} ({chr(65 + i)})"
+            continue
+        lat_span = max(m[0] for m in mids) - min(m[0] for m in mids)
+        lon_span = max(m[1] for m in mids) - min(m[1] for m in mids)
+        if lat_span >= lon_span:
+            dups_sorted = sorted(dups, key=lambda r: r["coords"][len(r["coords"]) // 2][0], reverse=True)
+            names = ["North", "South"] if len(dups_sorted) == 2 else ["North", "Central", "South"]
+        else:
+            dups_sorted = sorted(dups, key=lambda r: r["coords"][len(r["coords"]) // 2][1])
+            names = ["West", "East"] if len(dups_sorted) == 2 else ["West", "Central", "East"]
+        for i, r in enumerate(dups_sorted):
+            tag = names[i] if i < len(names) else f"Alt {i + 1}"
+            r["label"] = f"{label} ({tag})"
+    return routes
+
+
 def _extract_route_label(raw_label: str, idx: int, source: str) -> str:
     if raw_label:
         return raw_label
@@ -99,16 +131,34 @@ def _parse_tomtom_route(route: dict[str, Any], source: str, idx: int) -> dict[st
             if not eta_profile or mi > eta_profile[-1][0]:
                 eta_profile.append([round(mi, 3), round(float(t_s), 2)])
 
-    road_nums: list[str] = []
-    for inst in instructions:
+    # Weight highway shields by distance traveled (skip urban departure ramps)
+    road_dist: dict[str, float] = {}
+    for i, inst in enumerate(instructions):
+        offset_m = float(inst.get("routeOffsetInMeters") or 0.0)
+        next_m = float(instructions[i + 1].get("routeOffsetInMeters") or length_m) if i + 1 < len(instructions) else length_m
+        seg_m = max(0.0, next_m - offset_m)
         for rn in inst.get("roadNumbers") or []:
-            if rn not in road_nums:
-                road_nums.append(rn)
-            if len(road_nums) >= 2:
-                break
-        if len(road_nums) >= 2:
-            break
-    label = f"via {' / '.join(road_nums)}" if road_nums else _extract_route_label("", idx, source)
+            clean = str(rn).strip()
+            if not clean:
+                continue
+            road_dist[clean] = road_dist.get(clean, 0.0) + seg_m
+    if road_dist:
+        # Prefer primary Interstates/US routes over Business/local loops when picking top shield
+        ranked = sorted(
+            road_dist.items(),
+            key=lambda kv: (
+                0 if "Bus" in kv[0] else 1,
+                1 if kv[0].startswith(("I-", "US-")) else 0,
+                kv[1],
+            ),
+            reverse=True,
+        )
+        top_roads = [ranked[0][0]]
+        if len(ranked) > 1 and ranked[1][1] >= max(ranked[0][1] * 0.45, 25 * METERS_PER_MILE):
+            top_roads.append(ranked[1][0])
+        label = f"via {' / '.join(top_roads)}"
+    else:
+        label = _extract_route_label("", idx, source)
 
     return {
         "label": label,
@@ -426,7 +476,7 @@ def get_three_routes(
     gvw_lb = compute_routing_gvw_lb(load_weight_lb)
     wt_bucket = int(round(gvw_lb / 10000.0)) * 10
     cache_key = (
-        f"route:{origin[0]:.3f},{origin[1]:.3f}:"
+        f"route:v2:{origin[0]:.3f},{origin[1]:.3f}:"
         f"{destination[0]:.3f},{destination[1]:.3f}:w{wt_bucket}"
     )
     cached = cache.get(cache_key)
@@ -514,6 +564,7 @@ def get_three_routes(
         try:
             routes = fn()
             if routes:
+                routes = _disambiguate_route_labels(routes)
                 cache.set(cache_key, {"routes": routes, "provider": name}, timeout=settings.CACHE_TTL_ROUTE)
                 return (routes, name, False)
         except Exception as exc:
