@@ -1,0 +1,60 @@
+# Python & virtual environments
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node / Frontend build & tooling
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+
+# Local DB, staticfiles & logs
+db.sqlite3
+db.sqlite3-journal
+backend/db.sqlite3
+backend/staticfiles/
+*.log
+
+# Visual QA / Playwright / test artifacts
+screenshots/
+frontend/screenshots/
+playwright-report/
+test-results/
+coverage/
+
+# Report intermediates (keep final report/dist/*.pdf and *.docx tracked!)
+report/tmp/
+report/pages/
+report/dist/*.tmp
+
+# Generated large runtime data (keep fixtures/ committed)
+data/*.sqlite
+data/*.tmp
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Deployment & temp runtime artifacts
+.vercel/
+*.pid

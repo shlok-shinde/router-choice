@@ -1,0 +1,446 @@
+{
+  "version": "1.0.0",
+  "description": "Shared golden test vectors for Spotter RouteChoice risk engine (T01-T30). Both backend pytest and frontend Vitest import this file for 100% parity.",
+  "source": "docs/research/03-risk-engine-and-math.md §6.1",
+  "thresholds": {
+    "wind_mph": {
+      "low": [0, 25],
+      "moderate": [25, 35],
+      "high": [35, 45],
+      "severe": [45, 55],
+      "no_travel_gte": 55
+    },
+    "rain_in_hr": {
+      "low": [0, 0.1],
+      "moderate": [0.1, 0.25],
+      "high": [0.25, 0.5],
+      "severe_lte": 1.0,
+      "no_travel_gt": 1.0
+    },
+    "snow_in_hr": {
+      "low": [0, 0.5],
+      "moderate": [0.5, 1.0],
+      "high": [1.0, 2.0],
+      "severe_lte": 3.0,
+      "no_travel_gt": 3.0
+    },
+    "load_rules": {
+      "any_load_no_travel_wind_gte": 55,
+      "heavy_no_travel_wind_range": [45, 55],
+      "heavy_no_travel_weight_gt": 30000,
+      "very_heavy_severe_wind_range": [35, 45],
+      "very_heavy_severe_weight_gt": 40000
+    }
+  },
+  "labels": {
+    "0": "Low",
+    "1": "Moderate",
+    "2": "High",
+    "3": "Severe",
+    "4": "No Travel"
+  },
+  "vectors": [
+    {
+      "id": "T01",
+      "category": "wind_boundary",
+      "description": "Wind half-open boundaries [0,25), [25,35), [35,45), [45,55), [55,+inf) at weight=0",
+      "type": "wind_series",
+      "input": {
+        "load_weight_lb": 0,
+        "cases": [
+          { "wind_mph": 0, "expected_score": 0, "expected_label": "Low" },
+          { "wind_mph": 24.99, "expected_score": 0, "expected_label": "Low" },
+          { "wind_mph": 25.0, "expected_score": 1, "expected_label": "Moderate" },
+          { "wind_mph": 34.4, "expected_score": 1, "expected_label": "Moderate" },
+          { "wind_mph": 34.9, "expected_score": 1, "expected_label": "Moderate" },
+          { "wind_mph": 34.99, "expected_score": 1, "expected_label": "Moderate" },
+          { "wind_mph": 35.0, "expected_score": 2, "expected_label": "High" },
+          { "wind_mph": 44.5, "expected_score": 2, "expected_label": "High" },
+          { "wind_mph": 44.99, "expected_score": 2, "expected_label": "High" },
+          { "wind_mph": 45.0, "expected_score": 3, "expected_label": "Severe" },
+          { "wind_mph": 54.99, "expected_score": 3, "expected_label": "Severe" },
+          { "wind_mph": 55.0, "expected_score": 4, "expected_label": "No Travel" },
+          { "wind_mph": 72.0, "expected_score": 4, "expected_label": "No Travel" }
+        ]
+      }
+    },
+    {
+      "id": "T02",
+      "category": "rain_boundary",
+      "description": "Rain boundaries with strict >1.00 for No Travel (1.00 stays Severe)",
+      "type": "rain_series",
+      "input": {
+        "cases": [
+          { "rain_in_hr": 0, "expected_score": 0, "expected_label": "Low" },
+          { "rain_in_hr": 0.0999, "expected_score": 0, "expected_label": "Low" },
+          { "rain_in_hr": 0.1, "expected_score": 1, "expected_label": "Moderate" },
+          { "rain_in_hr": 0.2499, "expected_score": 1, "expected_label": "Moderate" },
+          { "rain_in_hr": 0.25, "expected_score": 2, "expected_label": "High" },
+          { "rain_in_hr": 0.4999, "expected_score": 2, "expected_label": "High" },
+          { "rain_in_hr": 0.5, "expected_score": 3, "expected_label": "Severe" },
+          { "rain_in_hr": 1.0, "expected_score": 3, "expected_label": "Severe" },
+          { "rain_in_hr": 1.0001, "expected_score": 4, "expected_label": "No Travel" }
+        ]
+      }
+    },
+    {
+      "id": "T03",
+      "category": "snow_boundary",
+      "description": "Snow boundaries with strict >3.0 for No Travel (3.0 stays Severe)",
+      "type": "snow_series",
+      "input": {
+        "cases": [
+          { "snow_in_hr": 0, "expected_score": 0, "expected_label": "Low" },
+          { "snow_in_hr": 0.4999, "expected_score": 0, "expected_label": "Low" },
+          { "snow_in_hr": 0.5, "expected_score": 1, "expected_label": "Moderate" },
+          { "snow_in_hr": 0.9999, "expected_score": 1, "expected_label": "Moderate" },
+          { "snow_in_hr": 1.0, "expected_score": 2, "expected_label": "High" },
+          { "snow_in_hr": 1.9999, "expected_score": 2, "expected_label": "High" },
+          { "snow_in_hr": 2.0, "expected_score": 3, "expected_label": "Severe" },
+          { "snow_in_hr": 3.0, "expected_score": 3, "expected_label": "Severe" },
+          { "snow_in_hr": 3.0001, "expected_score": 4, "expected_label": "No Travel" }
+        ]
+      }
+    },
+    {
+      "id": "T04",
+      "category": "float_epsilon",
+      "description": "IEEE-754 float trap: 0.1 + 0.15 must classify as High (2), never Moderate",
+      "type": "checkpoint_risk",
+      "input": { "wind_mph": 0, "rain_a": 0.1, "rain_b": 0.15, "rain_in_hr": 0.25, "snow_in_hr": 0, "load_weight_lb": 0 },
+      "expected": { "score": 2, "label": "High", "dominant_factor": "rain", "escalated_by_load": false }
+    },
+    {
+      "id": "T05",
+      "category": "load_rule_30k",
+      "description": "Wind 45.0 mph: 30,000 lb stays Severe (wind), 30,001 lb escalates to No Travel (wind+load)",
+      "type": "checkpoint_pair",
+      "input": {
+        "cases": [
+          {
+            "wind_mph": 45.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 30000,
+            "expected": { "score": 3, "label": "Severe", "base_wind_score": 3, "load_wind_score": 3, "escalated_by_load": false, "dominant_factor": "wind" }
+          },
+          {
+            "wind_mph": 45.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 30001,
+            "expected": { "score": 4, "label": "No Travel", "base_wind_score": 3, "load_wind_score": 4, "escalated_by_load": true, "dominant_factor": "wind+load" }
+          },
+          {
+            "wind_mph": 54.99, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 30001,
+            "expected": { "score": 4, "label": "No Travel", "base_wind_score": 3, "load_wind_score": 4, "escalated_by_load": true, "dominant_factor": "wind+load" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "T06",
+      "category": "load_rule_40k",
+      "description": "Wind 35.0 mph: 40,000 lb stays High (wind), 40,001 lb escalates to Severe (wind+load)",
+      "type": "checkpoint_pair",
+      "input": {
+        "cases": [
+          {
+            "wind_mph": 35.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 40000,
+            "expected": { "score": 2, "label": "High", "base_wind_score": 2, "load_wind_score": 2, "escalated_by_load": false, "dominant_factor": "wind" }
+          },
+          {
+            "wind_mph": 35.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 40001,
+            "expected": { "score": 3, "label": "Severe", "base_wind_score": 2, "load_wind_score": 3, "escalated_by_load": true, "dominant_factor": "wind+load" }
+          },
+          {
+            "wind_mph": 44.99, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 40001,
+            "expected": { "score": 3, "label": "Severe", "base_wind_score": 2, "load_wind_score": 3, "escalated_by_load": true, "dominant_factor": "wind+load" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "T07",
+      "category": "load_rule_55",
+      "description": "Wind >= 55 mph is No Travel for any load (0 or 80,000 lb), escalated_by_load=false",
+      "type": "checkpoint_pair",
+      "input": {
+        "cases": [
+          {
+            "wind_mph": 55.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 0,
+            "expected": { "score": 4, "label": "No Travel", "base_wind_score": 4, "load_wind_score": 4, "escalated_by_load": false, "dominant_factor": "wind" }
+          },
+          {
+            "wind_mph": 55.0, "rain_in_hr": 0, "snow_in_hr": 0, "load_weight_lb": 80000,
+            "expected": { "score": 4, "label": "No Travel", "base_wind_score": 4, "load_wind_score": 4, "escalated_by_load": false, "dominant_factor": "wind" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "T08",
+      "category": "multi_hazard_max",
+      "description": "Multi-hazard max severity selects highest hazard (rain Severe beats Moderate wind & Low snow)",
+      "type": "checkpoint_risk",
+      "input": { "wind_mph": 30, "rain_in_hr": 0.6, "snow_in_hr": 0.2, "load_weight_lb": 45000 },
+      "expected": {
+        "score": 3,
+        "label": "Severe",
+        "base_wind_score": 1,
+        "load_wind_score": 1,
+        "rain_score": 3,
+        "snow_score": 0,
+        "escalated_by_load": false,
+        "dominant_factor": "rain",
+        "contributing_factors": ["rain"]
+      }
+    },
+    {
+      "id": "T09",
+      "category": "multi_hazard_tie",
+      "description": "Tie break priority wind+load > wind > snow > rain; all tied factors preserved in contributing_factors",
+      "type": "checkpoint_risk",
+      "input": { "wind_mph": 46, "rain_in_hr": 0, "snow_in_hr": 2.2, "load_weight_lb": 15000 },
+      "expected": {
+        "score": 3,
+        "label": "Severe",
+        "base_wind_score": 3,
+        "load_wind_score": 3,
+        "rain_score": 0,
+        "snow_score": 3,
+        "escalated_by_load": false,
+        "dominant_factor": "wind",
+        "contributing_factors": ["wind", "snow"]
+      }
+    },
+    {
+      "id": "T10",
+      "category": "precip_double_count",
+      "description": "Open-Meteo precipitation=1.0 includes SWE; must use rain+showers=0.0, not precipitation",
+      "type": "open_meteo_parse",
+      "input": { "precipitation": 1.0, "rain": 0.0, "showers": 0.0, "snowfall": 0.7, "wind_speed_10m": 10.0 },
+      "expected": { "rain_in_hr": 0.0, "rain_score": 0, "snow_in_hr": 0.7, "snow_score": 1, "weather_missing": false }
+    },
+    {
+      "id": "T11",
+      "category": "convective_showers",
+      "description": "Convective showers must be added to rain: 0.12 + 0.20 = 0.32 in/hr (High)",
+      "type": "open_meteo_parse",
+      "input": { "precipitation": 0.32, "rain": 0.12, "showers": 0.2, "snowfall": 0.0, "wind_speed_10m": 5.0 },
+      "expected": { "rain_in_hr": 0.32, "rain_score": 2, "snow_in_hr": 0.0, "snow_score": 0, "weather_missing": false }
+    },
+    {
+      "id": "T12",
+      "category": "metric_conversion",
+      "description": "Metric fallback conversion: snowfall_cm=5.08 -> 2.00 in/hr (Severe), rain_mm=6.35 -> 0.25 in/hr (High)",
+      "type": "metric_conversion",
+      "input": { "snowfall_cm": 5.08, "rain_mm": 6.35 },
+      "expected": { "snow_in_hr": 2.0, "snow_score": 3, "rain_in_hr": 0.25, "rain_score": 2 }
+    },
+    {
+      "id": "T13",
+      "category": "voronoi_sum_invariant",
+      "description": "Voronoi midpoint weights telescope identically to L=105 mi for steps 10, 25, 50",
+      "type": "voronoi_weights",
+      "input": { "total_miles": 105.0, "steps": [10, 25, 50] },
+      "expected": {
+        "sum": 105.0,
+        "step_50_distances": [0.0, 50.0, 100.0, 105.0],
+        "step_50_weights": [25.0, 50.0, 27.5, 2.5]
+      }
+    },
+    {
+      "id": "T14",
+      "category": "duplicate_guard",
+      "description": "Duplicate guard eps=0.05 mi prevents near-duplicate checkpoint at 100.00 when L=100.02",
+      "type": "sample_distances",
+      "input": { "total_miles": 100.02, "step_miles": 50 },
+      "expected": { "distances": [0.0, 50.0, 100.02] }
+    },
+    {
+      "id": "T15",
+      "category": "short_route",
+      "description": "Route shorter than step (12.4 mi < 50 mi) emits origin and destination with equal Voronoi halves",
+      "type": "sample_distances",
+      "input": { "total_miles": 12.4, "step_miles": 50 },
+      "expected": { "distances": [0.0, 12.4], "weights": [6.2, 6.2] }
+    },
+    {
+      "id": "T16",
+      "category": "weighted_average",
+      "description": "Voronoi weighted average prevents tiny final segment distortion (0.772 vs unweighted 1.500)",
+      "type": "weighted_avg_risk",
+      "input": { "distances": [0.0, 50.0, 100.0, 101.0], "scores": [0, 0, 3, 3] },
+      "expected": { "weights": [25.0, 50.0, 25.5, 0.5], "weighted_avg_risk": 0.772, "tolerance": 0.001 }
+    },
+    {
+      "id": "T17",
+      "category": "piecewise_eta",
+      "description": "50 mi urban @ 25 mph (7200s) + 50 mi hwy @ 65 mph (2769.23s) => MI 50 ETA is +120 min, not +83 min",
+      "type": "piecewise_eta",
+      "input": {
+        "eta_profile": [[0.0, 0.0], [50.0, 7200.0], [100.0, 9969.230769]],
+        "query_mile": 50.0
+      },
+      "expected": { "eta_seconds": 7200.0, "eta_minutes": 120.0, "tolerance": 0.5 }
+    },
+    {
+      "id": "T18",
+      "category": "eta_fallback",
+      "description": "Missing step durations fall back to proportional T_api * d / L_api",
+      "type": "eta_fallback",
+      "input": { "total_miles": 100.0, "total_seconds": 7200.0, "query_mile": 25.0 },
+      "expected": { "eta_seconds": 1800.0, "eta_method": "proportional_fallback" }
+    },
+    {
+      "id": "T19",
+      "category": "dst_spring_forward",
+      "description": "2026-03-08 01:30 MST America/Denver + 3h drive => +10800s UTC, local reads 05:30 MDT",
+      "type": "dst_advance",
+      "input": {
+        "departure_local": "2026-03-08T01:30:00",
+        "timezone": "America/Denver",
+        "drive_seconds": 10800
+      },
+      "expected": {
+        "departure_utc": "2026-03-08T08:30:00Z",
+        "eta_utc": "2026-03-08T11:30:00Z",
+        "eta_local_hour": 5,
+        "eta_local_minute": 30,
+        "tz_abbr": "MDT"
+      }
+    },
+    {
+      "id": "T20",
+      "category": "dst_fall_back",
+      "description": "2026-11-01 00:30 MDT + 4h crossing into CST => +14400s UTC, monotonic elapsed time",
+      "type": "dst_advance",
+      "input": {
+        "departure_local": "2026-11-01T00:30:00",
+        "origin_timezone": "America/Denver",
+        "dest_timezone": "America/Chicago",
+        "drive_seconds": 14400
+      },
+      "expected": {
+        "departure_utc": "2026-11-01T06:30:00Z",
+        "eta_utc": "2026-11-01T10:30:00Z",
+        "eta_local_hour": 4,
+        "eta_local_minute": 30,
+        "tz_abbr": "CST"
+      }
+    },
+    {
+      "id": "T21",
+      "category": "temporal_lookup",
+      "description": "At 13:15 between h=13 (w=20, sn=0) and h=14 (w=40, sn=2.4): sustained wind lerps to 25.0, snow ceiling-buckets to 2.4",
+      "type": "temporal_lookup",
+      "input": {
+        "fraction_hour": 13.25,
+        "wind_series": { "13": 20.0, "14": 40.0 },
+        "snow_series": { "13": 0.0, "14": 2.4 },
+        "gust_series": { "13": 30.0, "14": 55.0 }
+      },
+      "expected": { "wind_mph": 25.0, "snow_in_hr": 2.4, "wind_gust_mph": 55.0 }
+    },
+    {
+      "id": "T22",
+      "category": "extended_forecast",
+      "description": "ETA at now + 60h inside 168h API data uses real h=60 weather with is_extended_forecast=true",
+      "type": "horizon_flag",
+      "input": { "hours_from_now": 60, "api_max_hours": 168 },
+      "expected": { "lookup_hour": 60, "is_extended_forecast": true, "is_forecast_clamped": false }
+    },
+    {
+      "id": "T23",
+      "category": "clamped_forecast",
+      "description": "ETA at now + 200h beyond 168h API horizon clamps to h=168 with is_forecast_clamped=true",
+      "type": "horizon_flag",
+      "input": { "hours_from_now": 200, "api_max_hours": 168 },
+      "expected": { "lookup_hour": 168, "is_extended_forecast": true, "is_forecast_clamped": true }
+    },
+    {
+      "id": "T24",
+      "category": "rank_no_travel_inversion",
+      "description": "Safety gate prevents deadly inversion: Route B (0 NT, 1 Sev) MUST beat Route A (20 NT, 0 Sev)",
+      "type": "route_ranking",
+      "input": {
+        "routes": [
+          { "id": "route-a", "no_travel_miles": 20.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.8, "duration_min": 90.0, "distance_miles": 100.0 },
+          { "id": "route-b", "no_travel_miles": 0.0, "severe_miles": 1.0, "high_miles": 0.0, "weighted_avg_risk": 0.03, "duration_min": 95.0, "distance_miles": 100.0 }
+        ]
+      },
+      "expected": { "winner_id": "route-b", "deciding_criterion": "no_travel_miles", "all_routes_unsafe": false }
+    },
+    {
+      "id": "T25",
+      "category": "rank_high_miles",
+      "description": "Tied on No Travel and Severe: fewer High miles wins despite longer duration",
+      "type": "route_ranking",
+      "input": {
+        "routes": [
+          { "id": "route-a", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 25.0, "weighted_avg_risk": 0.5, "duration_min": 100.0, "distance_miles": 100.0 },
+          { "id": "route-b", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.0, "duration_min": 120.0, "distance_miles": 120.0 }
+        ]
+      },
+      "expected": { "winner_id": "route-b", "deciding_criterion": "high_miles", "all_routes_unsafe": false }
+    },
+    {
+      "id": "T26",
+      "category": "rank_weighted_avg_risk",
+      "description": "Tied on NT/Severe/High: lower weighted_avg_risk wins",
+      "type": "route_ranking",
+      "input": {
+        "routes": [
+          { "id": "route-a", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.4, "duration_min": 100.0, "distance_miles": 100.0 },
+          { "id": "route-b", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.15, "duration_min": 105.0, "distance_miles": 100.0 }
+        ]
+      },
+      "expected": { "winner_id": "route-b", "deciding_criterion": "weighted_avg_risk", "all_routes_unsafe": false }
+    },
+    {
+      "id": "T27",
+      "category": "rank_duration",
+      "description": "Identical risk metrics: shortest duration wins",
+      "type": "route_ranking",
+      "input": {
+        "routes": [
+          { "id": "route-a", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.2, "duration_min": 240.0, "distance_miles": 200.0 },
+          { "id": "route-b", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.2, "duration_min": 215.0, "distance_miles": 210.0 }
+        ]
+      },
+      "expected": { "winner_id": "route-b", "deciding_criterion": "duration_min", "all_routes_unsafe": false }
+    },
+    {
+      "id": "T28",
+      "category": "rank_float_noise",
+      "description": "Float noise rounded inside rank_key (0.1000001 vs 0.1000002 -> both 0.100) falls through to duration",
+      "type": "route_ranking",
+      "input": {
+        "routes": [
+          { "id": "route-a", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.1000001, "duration_min": 200.0, "distance_miles": 150.0 },
+          { "id": "route-b", "no_travel_miles": 0.0, "severe_miles": 0.0, "high_miles": 0.0, "weighted_avg_risk": 0.1000002, "duration_min": 180.0, "distance_miles": 160.0 }
+        ]
+      },
+      "expected": { "winner_id": "route-b", "deciding_criterion": "duration_min", "all_routes_unsafe": false }
+    },
+    {
+      "id": "T29",
+      "category": "all_routes_unsafe",
+      "description": "When all 3 routes have No Travel miles at T=0, mark all_routes_unsafe=true and find earliest safe departure shift (+6h on route-b)",
+      "type": "all_unsafe_shift",
+      "input": {
+        "load_weight_lb": 35000,
+        "safe_at_shift_hour": 6,
+        "safe_route_id": "route-b"
+      },
+      "expected": {
+        "all_routes_unsafe": true,
+        "earliest_safe_departure_shift_hours": 6,
+        "earliest_safe_departure_route_id": "route-b"
+      }
+    },
+    {
+      "id": "T30",
+      "category": "missing_weather",
+      "description": "Null weather value preserves None and sets weather_missing=true; never silently classified as clear Low (0)",
+      "type": "missing_weather",
+      "input": { "wind_speed_10m": null, "rain": 0.0, "showers": 0.0, "snowfall": 0.0, "load_weight_lb": 35000 },
+      "expected": { "weather_missing": true, "wind_mph": null, "silently_low": false }
+    }
+  ]
+}
