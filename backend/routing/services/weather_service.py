@@ -27,6 +27,12 @@ logger = logging.getLogger(__name__)
 CHUNK_SIZE = 40
 HOURLY_VARS = "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,temperature_2m"
 HTTP_HEADERS = {"User-Agent": "SpotterRouteChoice/1.0 (weather-aware truck routing)"}
+CIRCUIT_KEY = "wx:open_meteo_429_circuit"
+CIRCUIT_TTL_SECONDS = 300  # 5m fast-fail so browser rescue hydrates in <1s
+
+
+class _RateLimitedError(Exception):
+    pass
 
 
 def _cell_key(lat: float, lon: float, cycle_hour: str) -> str:
@@ -109,7 +115,7 @@ def _fetch_chunk(coords: Sequence[Coord]) -> list[dict[str, Any]]:
         pool=4.0,
     )
     last_exc: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             resp = httpx.get(
                 settings.OPEN_METEO_BASE_URL,
@@ -117,18 +123,20 @@ def _fetch_chunk(coords: Sequence[Coord]) -> list[dict[str, Any]]:
                 headers=HTTP_HEADERS,
                 timeout=timeout,
             )
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                retry_after = resp.headers.get("Retry-After")
-                wait = min(3.0, float(retry_after)) if retry_after and retry_after.isdigit() else 0.6 * (attempt + 1)
-                time.sleep(wait)
+            if resp.status_code == 429:
+                raise _RateLimitedError("Open-Meteo HTTP 429 (shared IP rate-limited)")
+            if resp.status_code in (500, 502, 503, 504) and attempt == 0:
+                time.sleep(0.35)
                 continue
             resp.raise_for_status()
             records = normalize_open_meteo_response(resp.json())
             return [parse_open_meteo_hourly_record(r) for r in records]
+        except _RateLimitedError:
+            raise
         except Exception as exc:
             last_exc = exc
-            if attempt < 2:
-                time.sleep(0.6 * (attempt + 1))
+            if attempt == 0:
+                time.sleep(0.35)
     assert last_exc is not None
     raise last_exc
 
@@ -163,6 +171,10 @@ def fetch_weather_batch(
     if not missing_keys:
         return (result, True, True)
 
+    if cache.get(CIRCUIT_KEY):
+        logger.info("Open-Meteo 429 circuit open; fast-failing so browser can rescue")
+        return (result, len(result) > 0, False)
+
     cache_hit = len(result) > 0 and len(missing_keys) < len(unique_cells)
     chunks = [missing_keys[i : i + CHUNK_SIZE] for i in range(0, len(missing_keys), CHUNK_SIZE)]
 
@@ -184,6 +196,13 @@ def fetch_weather_batch(
                         rec,
                         timeout=settings.CACHE_TTL_WEATHER,
                     )
+            except _RateLimitedError as exc:
+                failed_chunks += 1
+                cache.set(CIRCUIT_KEY, True, timeout=CIRCUIT_TTL_SECONDS)
+                logger.warning("Open-Meteo 429 tripped fast-fail circuit (%ds): %s", CIRCUIT_TTL_SECONDS, exc)
+                for pending_fut in future_map:
+                    pending_fut.cancel()
+                break
             except Exception as exc:
                 failed_chunks += 1
                 logger.warning("Open-Meteo chunk fetch failed: %s", exc)
