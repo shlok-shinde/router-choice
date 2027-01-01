@@ -24,8 +24,9 @@ from routing.domain.risk_engine import parse_open_meteo_step
 
 logger = logging.getLogger(__name__)
 
-CHUNK_SIZE = 60
+CHUNK_SIZE = 40
 HOURLY_VARS = "wind_speed_10m,wind_gusts_10m,rain,showers,snowfall,temperature_2m"
+HTTP_HEADERS = {"User-Agent": "SpotterRouteChoice/1.0 (weather-aware truck routing)"}
 
 
 def _cell_key(lat: float, lon: float, cycle_hour: str) -> str:
@@ -108,19 +109,26 @@ def _fetch_chunk(coords: Sequence[Coord]) -> list[dict[str, Any]]:
         pool=4.0,
     )
     last_exc: Exception | None = None
-    for attempt in range(2):
+    for attempt in range(3):
         try:
-            resp = httpx.get(settings.OPEN_METEO_BASE_URL, params=params, timeout=timeout)
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt == 0:
-                time.sleep(0.35)
+            resp = httpx.get(
+                settings.OPEN_METEO_BASE_URL,
+                params=params,
+                headers=HTTP_HEADERS,
+                timeout=timeout,
+            )
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                retry_after = resp.headers.get("Retry-After")
+                wait = min(3.0, float(retry_after)) if retry_after and retry_after.isdigit() else 0.6 * (attempt + 1)
+                time.sleep(wait)
                 continue
             resp.raise_for_status()
             records = normalize_open_meteo_response(resp.json())
             return [parse_open_meteo_hourly_record(r) for r in records]
         except Exception as exc:
             last_exc = exc
-            if attempt == 0:
-                time.sleep(0.35)
+            if attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
     assert last_exc is not None
     raise last_exc
 
@@ -159,14 +167,15 @@ def fetch_weather_batch(
     chunks = [missing_keys[i : i + CHUNK_SIZE] for i in range(0, len(missing_keys), CHUNK_SIZE)]
 
     ok = True
-    try:
-        with ThreadPoolExecutor(max_workers=min(5, len(chunks))) as pool:
-            future_map = {
-                pool.submit(_fetch_chunk, [unique_cells[k] for k in chunk]): chunk
-                for chunk in chunks
-            }
-            for fut in as_completed(future_map):
-                chunk_keys = future_map[fut]
+    failed_chunks = 0
+    with ThreadPoolExecutor(max_workers=min(2, len(chunks))) as pool:
+        future_map = {
+            pool.submit(_fetch_chunk, [unique_cells[k] for k in chunk]): chunk
+            for chunk in chunks
+        }
+        for fut in as_completed(future_map):
+            chunk_keys = future_map[fut]
+            try:
                 records = fut.result()
                 for ck, rec in zip(chunk_keys, records):
                     result[ck] = rec
@@ -175,8 +184,11 @@ def fetch_weather_batch(
                         rec,
                         timeout=settings.CACHE_TTL_WEATHER,
                     )
-    except Exception as exc:
-        logger.warning("Open-Meteo batch fetch failed: %s", exc)
+            except Exception as exc:
+                failed_chunks += 1
+                logger.warning("Open-Meteo chunk fetch failed: %s", exc)
+
+    if failed_chunks > 0:
         ok = False
 
     return (result, cache_hit, ok)

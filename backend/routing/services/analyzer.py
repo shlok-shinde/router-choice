@@ -243,15 +243,14 @@ def analyze_trip(
 
     weather_map, wx_cache_hit, wx_ok = fetch_weather_batch(all_wx_coords)
 
-    # Graceful sample fallback for Denver->SLC when live weather API is unreachable
-    if not wx_ok or not weather_map:
-        if find_matching_preset(orig_coord, dest_coord) == "den-slc" or route_provider == "fallback":
-            sample = _load_sample_fallback_payload(
-                load_weight_lb=load_weight_lb,
-                reference_time_utc=ref_time_utc,
-            )
-            if sample is not None:
-                return sample
+    # Graceful sample fallback for Denver->SLC only when BOTH routes and live weather fail
+    if route_provider == "fallback" and (not wx_ok or not weather_map):
+        sample = _load_sample_fallback_payload(
+            load_weight_lb=load_weight_lb,
+            reference_time_utc=ref_time_utc,
+        )
+        if sample is not None:
+            return sample
 
     now_utc = datetime.now(timezone.utc)
     forecast_max_utc: str | None = None

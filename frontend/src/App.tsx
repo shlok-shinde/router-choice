@@ -18,6 +18,7 @@ import {
   exportTripBriefJson,
   fetchBackendPresets,
 } from './services/api';
+import { hydrateWeatherFromBrowser } from './services/openMeteoRescue';
 import type {
   HeatmapMetric,
   LocationPoint,
@@ -235,8 +236,25 @@ export default function App() {
         );
 
         if (ctrl.signal.aborted) return;
-        setTrip(res);
-        setSelectedRouteId(res.recommendation.recommended_route_id || res.routes[0]?.id || '');
+
+        // If backend returned real routes but its shared IP hit Open-Meteo 429,
+        // rescue live hourly weather directly from the viewer's own browser IP (CORS `*`).
+        let finalRes = res;
+        if (
+          res.routes.length > 0 &&
+          (res.meta.weather_provider === 'unavailable' ||
+            (res.corridor_heatmap?.stations?.lon?.length ?? 0) === 0)
+        ) {
+          setLoadingStep(2);
+          const rescued = await hydrateWeatherFromBrowser(res, weightLb, ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          if (rescued) {
+            finalRes = rescued;
+          }
+        }
+
+        setTrip(finalRes);
+        setSelectedRouteId(finalRes.recommendation.recommended_route_id || finalRes.routes[0]?.id || '');
         setHourSmooth(0);
         setFitTrigger((c) => c + 1);
       } catch (err: any) {
